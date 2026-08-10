@@ -1,0 +1,26 @@
+---
+import fs from 'node:fs/promises';
+import path from 'node:path';
+import Layout from '../layouts/Layout.astro';
+import Dashboard from '../components/Dashboard';
+import type { TrendData, YearData } from '../lib/types';
+
+const dataDir = path.resolve(process.cwd(), '../data');
+
+const meta = JSON.parse(await fs.readFile(path.join(dataDir, 'meta.json'), 'utf-8')) as {
+  generatedAt: string;
+  source: string;
+  years: number[];
+};
+
+const trend = JSON.parse(await fs.readFile(path.join(dataDir, 'trend.json'), 'utf-8')) as TrendData;
+
+const dataByYear: Record<number, YearData> = {};
+for (const year of meta.years) {
+  const raw = await fs.readFile(path.join(dataDir, 'rok', `${year}.json`), 'utf-8');
+  dataByYear[year] = JSON.parse(raw) as YearData;
+}
+---
+<Layout title="Štatistiky slovenského športu">
+  <Dashboard client:load years={meta.years} dataByYear={dataByYear} trend={trend} />
+</Layout>
