@@ -12,31 +12,26 @@ Interaktívny dashboard štatistík Informačného systému športu Slovenska (2
 
 | Vrstva | Technológia |
 |--------|------------|
-| Frontend + SSR | Next.js 14 (Pages Router) |
-| Databáza | MongoDB Atlas — cluster `is-sportu-history`, DB `is_sportu`, kolekcia `osoby` |
-| Grafy | Chart.js 4.4.1 (CDN, žiadny npm balík) |
-| Hosting | Vercel (tím ltksolutions) — auto-deploy pri push na `main` |
+| Web | Astro (statický výstup) + React ostrovy, Tailwind 3, Chart.js |
+| Dáta | Statické JSON súbory v `data/`, ktoré generuje `etl/` z MongoDB Atlas (DB `is_sportu`, kolekcia `osoby`) |
+| Hosting | Vercel (tím ltksolutions), auto-deploy pri push na `main` |
 | DNS | `stats CNAME cname.vercel-dns.com` v správe domény sportup.sk |
+
+Web pri builde číta iba súbory z `data/`. Za behu sa k databáze nepripája a nemá žiadne API.
 
 ---
 
 ## Lokálne spustenie
 
 ```bash
-cd /Users/janletko/Documents/GitHub/stats-sportup-sk
-
-# Inštalácia závislostí (stačí raz)
+cd web
 npm install
-
-# Vytvor .env.local zo šablóny a doplň connection string
-cp .env.example .env.local
-
-# Spusti dev server
 npm run dev
-# → http://localhost:3000
+# → http://localhost:4321
 ```
 
-> **.env.local** nie je v gite. Potrebuješ `MONGODB_URI` — connection string nájdeš v Vercel → Project → Settings → Environment Variables.
+Nové dáta vygeneruje import, postup je v `etl/README.md`. Potrebuje `MONGODB_URI`
+(šablóna je v `.env.example`).
 
 ---
 
@@ -44,44 +39,17 @@ npm run dev
 
 ```
 stats-sportup-sk/
-├── pages/
-│   ├── index.js          ← hlavná stránka, všetky grafy + interaktivita
-│   └── api/
-│       ├── vek-sporty.js      ← vekový profil top 20 športov (athletes)
-│       ├── vek-porovnanie.js  ← porovnanie 1–10 športov, athlete|expert
-│       ├── zvazy.js           ← top 30 zväzov podľa počtu športovcov
-│       ├── amater-profi.js    ← amatéri vs profesionáli, top 20 športov
-│       ├── odbornici.js       ← športoví odborníci, top 25 kategórií
-│       └── roky-sport.js      ← vývoj top 10 športov 2021–2026
-├── lib/
-│   └── mongodb.js        ← MongoDB connection pool (dev: global cache, prod: fresh)
-├── styles/
-│   └── globals.css       ← reset + základné štýly
-├── .env.example          ← šablóna pre .env.local
-├── vercel.json           ← {"framework":"nextjs"} — nutné pre správny Vercel build
-└── package.json          ← next@14, react@18, mongodb@6
+├── web/     ← Astro web (stránka, grafy, štýly), toto nasadzuje Vercel
+├── etl/     ← import z MongoDB do statických JSON súborov
+├── data/    ← výstup importu: rok/{rok}.json, trend.json, meta.json
+└── .env.example
 ```
 
----
-
-## API endpointy
-
-Všetky endpointy prijímajú `?year=YYYY` (default: 2026), odpovede sú cachované 1 hodinu (`s-maxage=3600`).
-
-| Endpoint | Parametre | Popis |
-|----------|-----------|-------|
-| `/api/vek-sporty` | `year` | Vekový profil top 20 športov (athletes), groupBy sport × VekovaSkupina |
-| `/api/vek-porovnanie` | `year`, `activity=athlete\|expert` | Top 30 športov s vekovým rozložením pre porovnávací graf |
-| `/api/zvazy` | `year` | Top 30 zväzov (Zvaz) podľa počtu atletov |
-| `/api/amater-profi` | `year` | athlete_amateur vs athlete_professional, top 20 športov |
-| `/api/odbornici` | `year` | Kategórie odborníkov × šport, top 25, ActivityID='expert' |
-| `/api/roky-sport` | — | Vývoj top 10 športov (athletes + experts) za roky 2021–2026 |
-
-### Dôležité: výkon MongoDB
-
-Kolekcia `osoby` má státisíce záznamov. Každý API request **musí** filtrovať podľa `Year` (index!), inak query vyprší (timeout 25–29 s). Nikdy nerob aggregate bez `{ Year: parseInt(year) }` v `$match`.
+Pôvodná aplikácia v Next.js 14 (priečinky `pages/`, `lib/`, `styles/` v koreni) bola po prechode
+na Astro odstránená. Je dohľadateľná v histórii gitu.
 
 ---
+
 
 ## MongoDB — štruktúra kolekcie `osoby`
 
@@ -98,6 +66,12 @@ Kľúčové polia používané v dashboarde:
 | `Zvaz` | String | Názov zväzu |
 | `VekovaSkupina` | String | Vekový bucket: `do 5`, `6-10`, `11-14`, `15-18`, `19-23`, `24-30`, `31-40`, `41-50`, `51-60`, `61+` |
 | `DateOfBirth` | Date | Dátum narodenia |
+
+
+### Dôležité: výkon MongoDB
+
+Kolekcia `osoby` má státisíce záznamov. Každá agregácia v importe **musí** filtrovať podľa `Year` (index!), inak query vyprší (timeout 25–29 s). Nikdy nerob aggregate bez `{ Year: parseInt(year) }` v `$match`.
+
 
 ---
 
@@ -157,28 +131,19 @@ Tlačidlá rokov **2021–2026** v pravom hornom rohu — každá zmena roku obn
 
 ## Deployment
 
-Každý `git push` na vetvu `main` → Vercel automaticky zbuilduje a zadeplojuje.
-
-```bash
-# V termináli (alebo cez GitHub Desktop):
-git add -A
-git commit -m "popis zmeny"
-git push origin main
-```
-
-Vercel build log: https://vercel.com/ltksolutions/stats-sportup-sk
+Zmeny idú cez vetvu a PR. Po zlúčení do `main` Vercel web automaticky zostaví a nasadí.
 
 ---
 
 ## Nastavenie Vercel (ak treba znova)
 
 1. Vercel → New Project → Import `ltksolutions/stats-sportup-sk`
-2. Framework: Next.js (automaticky deteguje cez `vercel.json`)
-3. Environment Variables → pridaj `MONGODB_URI`
-4. Domains → pridaj `stats.sportup.sk`
-5. DNS: `stats CNAME cname.vercel-dns.com`
+2. Root Directory: `web`, Framework: Astro (`web/vercel.json`)
+3. Domains → pridaj `stats.sportup.sk`
+4. DNS: `stats CNAME cname.vercel-dns.com`
 
 ---
+
 
 ## Čo ešte chýba / možné rozšírenia
 
@@ -188,7 +153,6 @@ Vercel build log: https://vercel.com/ltksolutions/stats-sportup-sk
 - [ ] Porovnanie rokov vedľa seba v jednom grafe
 - [ ] Mobile-friendly layout (momentálne optimalizované pre desktop)
 - [ ] Favicon / og:image pre zdieľanie
-- [ ] Aktualizácia Next.js (14.2.3 má bezpečnostnú poznámku v Vercel build logu — nie je kritická pre interný nástroj)
 
 ---
 
