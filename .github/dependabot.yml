@@ -3,7 +3,6 @@ updates:
   # Menšie aktualizácie raz týždenne v jednom PR, veľké verzie každá zvlášť
   - package-ecosystem: "npm"
     directories:
-      - "/"
       - "/etl"
       - "/web"
     schedule:
